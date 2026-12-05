@@ -15,6 +15,7 @@ on:
       - '**'
 jobs:
   lint:
+    if: github.event_name != 'workflow_dispatch'
     name: Lint and format
     runs-on: ${{ fromJSON(vars.CI_LINUX_MINI_RUNNER || '"ubuntu-latest"') }}
     steps:
@@ -40,3 +41,34 @@ jobs:
         uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
         with:
           files: .
+
+  context-path-review:
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Compare public native watchers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $failed = $false
+          $rows = @(
+            @{ label='base';  run=47363901791; expected='notify' },
+            @{ label='head';  run=47554059544; expected='notify' },
+            @{ label='prior'; run=47533330023; expected='notify' },
+            @{ label='wired'; run=47554133646; expected='miss' }
+          )
+          foreach ($row in $rows) {
+            $target = Join-Path $env:RUNNER_TEMP $row.label
+            gh run download $row.run --repo web-infra-dev/rspack -n bindings-x86_64-pc-windows-msvc -D $target
+            if ($LASTEXITCODE -ne 0) { throw "download failed for $($row.label)" }
+            $env:RSPACK_BINDING = (Get-ChildItem $target -Filter '*.node' | Select-Object -First 1).FullName
+            Write-Output "Revision $($row.label)"
+            node .github/review-17035/verify.mjs $row.expected
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { throw "Unexpected comparison result" }
