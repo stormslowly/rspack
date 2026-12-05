@@ -56,6 +56,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $failed = $false
+          $runtime = Join-Path $env:RUNNER_TEMP 'core-runtime'
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          tar xzf .github/review-17035/runtime.tgz -C $runtime
+          $bindingPackage = Join-Path $runtime 'node_modules/@rspack/binding'
+          New-Item -ItemType Directory -Path $bindingPackage -Force | Out-Null
+          Copy-Item crates/node_binding/binding.js,crates/node_binding/package.json -Destination $bindingPackage
+          $env:RSPACK_CORE = $runtime
           $rows = @(
             @{ label='base';  run=47363901791; expected='notify' },
             @{ label='head';  run=47554059544; expected='notify' },
@@ -68,7 +75,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "download failed for $($row.label)" }
             $env:RSPACK_BINDING = (Get-ChildItem $target -Filter '*.node' | Select-Object -First 1).FullName
             Write-Output "Revision $($row.label)"
-            node .github/review-17035/verify.mjs $row.expected
+            $env:NAPI_RS_NATIVE_LIBRARY_PATH = $env:RSPACK_BINDING
+            $expected = if ($row.expected -eq 'miss') { 'OLD' } else { 'NEW' }
+            node .github/review-17035/compiler.cjs native dot $expected
             if ($LASTEXITCODE -ne 0) { $failed = $true }
+            if ($row.label -eq 'wired') {
+              node .github/review-17035/compiler.cjs native plain NEW
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              node .github/review-17035/compiler.cjs watchpack dot NEW
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+            }
           }
           if ($failed) { throw "Unexpected comparison result" }
