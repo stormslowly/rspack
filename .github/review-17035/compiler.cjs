@@ -11,12 +11,12 @@ async function main() {
   const root = path.join(project, "data");
   const leaf = path.join(root, "d", "value.txt");
   const logical = spelling === "dot" ? project + path.sep + "." + path.sep + "data" : root;
-  assert.equal(fs.realpathSync(logical), fs.realpathSync(root));
   const entry = path.join(project, "entry.js");
   const loader = path.join(project, "loader.cjs");
   const bridge = path.join(project, "bridge.cjs");
   const out = path.join(project, "out");
   fs.mkdirSync(path.dirname(leaf), { recursive: true });
+  assert.equal(fs.realpathSync(logical), fs.realpathSync(root));
   fs.writeFileSync(leaf, "OLD");
   fs.writeFileSync(entry, "module.exports = 0;");
   fs.writeFileSync(bridge, "module.exports = {};");
