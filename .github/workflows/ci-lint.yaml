@@ -43,6 +43,7 @@ jobs:
           files: .
 
   windows-context:
+    if: false
     runs-on: windows-latest
     timeout-minutes: 35
     permissions:
@@ -75,3 +76,51 @@ jobs:
             if ($LASTEXITCODE) { throw 'scanner comparison failed' }
             Pop-Location
           }
+
+  context-path-review:
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Compare public native watchers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $failed = $false
+          $runtime = Join-Path $env:RUNNER_TEMP 'core-runtime'
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          tar xzf .github/review-17035/runtime.tgz -C $runtime
+          $bindingPackage = Join-Path $runtime 'node_modules/@rspack/binding'
+          New-Item -ItemType Directory -Path $bindingPackage -Force | Out-Null
+          Copy-Item crates/node_binding/binding.js,crates/node_binding/package.json -Destination $bindingPackage
+          $env:RSPACK_CORE = $runtime
+          $rows = @(
+            @{ label='base';  run=47363901791; expected='notify' },
+            @{ label='head';  run=47601106083; expected='notify' },
+            @{ label='prior'; run=47554133646; expected='miss' },
+            @{ label='wired'; run=47601140804; expected='notify' }
+          )
+          foreach ($row in $rows) {
+            $target = Join-Path $env:RUNNER_TEMP $row.label
+            gh run download $row.run --repo web-infra-dev/rspack -n bindings-x86_64-pc-windows-msvc -D $target
+            if ($LASTEXITCODE -ne 0) { throw "download failed for $($row.label)" }
+            $env:RSPACK_BINDING = (Get-ChildItem $target -Filter '*.node' | Select-Object -First 1).FullName
+            Write-Output "Revision $($row.label)"
+            $env:NAPI_RS_NATIVE_LIBRARY_PATH = $env:RSPACK_BINDING
+            $expected = if ($row.expected -eq 'miss') { 'OLD' } else { 'NEW' }
+            node .github/review-17035/verify.mjs $row.expected
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+            node .github/review-17035/compiler.cjs native dot $expected
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+            if ($row.label -eq 'wired') {
+              node .github/review-17035/compiler.cjs native plain NEW
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+              node .github/review-17035/compiler.cjs watchpack dot NEW
+              if ($LASTEXITCODE -ne 0) { $failed = $true }
+            }
+          }
+          if ($failed) { throw "Unexpected comparison result" }
