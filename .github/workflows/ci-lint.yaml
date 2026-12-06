@@ -126,7 +126,7 @@ jobs:
           }
           if ($failed) { throw "Unexpected comparison result" }
 
-  linux-context-snapshot:
+  linux-nested-snapshot:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -144,15 +144,13 @@ jobs:
           mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
           tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
           cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
-          for spec in 'base 47363901791 EMPTY' 'head 47648787856 EMPTY' 'previous 47612443315 page.html' 'wired 47648833124 EMPTY'; do
-            read -r label id expected <<< "$spec"
+          for spec in 'base 47363901791' 'head 47648787856' 'wired 47648833124'; do
+            read -r label id <<< "$spec"
             echo "Revision $label"
             gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
             export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
             export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
-            node .github/review-17035/manifest-snapshot.cjs native delete "$expected"
-            node .github/review-17035/manifest-snapshot.cjs native add new.html,page.html
+            node .github/review-17035/nested-snapshot.cjs native direct observe
+            node .github/review-17035/nested-snapshot.cjs native nested observe
           done
-          node .github/review-17035/manifest-snapshot.cjs native empty new.html,page.html
-          node .github/review-17035/manifest-snapshot.cjs native unchanged page.html
-          node .github/review-17035/manifest-snapshot.cjs watchpack delete observe
+          node .github/review-17035/nested-snapshot.cjs watchpack nested observe
