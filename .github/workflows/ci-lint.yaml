@@ -126,7 +126,7 @@ jobs:
           }
           if ($failed) { throw "Unexpected comparison result" }
 
-  linux-missing-dependency:
+  linux-optional-directory:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -150,8 +150,8 @@ jobs:
             gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
             export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
             export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
-            node .github/review-17035/optional.cjs native plain NEW
-            node .github/review-17035/optional.cjs native dot "$expected"
-            node .github/review-17035/optional.cjs native separator "$expected"
+            node .github/review-17035/renamed-directory.cjs native fresh NEW
+            node .github/review-17035/renamed-directory.cjs native rename "$expected"
           done
-          node .github/review-17035/optional.cjs watchpack dot MISSING
+          node .github/review-17035/renamed-directory.cjs native live NEW
+          node .github/review-17035/renamed-directory.cjs watchpack rename MISSING
