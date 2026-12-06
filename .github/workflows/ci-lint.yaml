@@ -15,6 +15,7 @@ on:
       - '**'
 jobs:
   lint:
+    if: github.event_name != 'workflow_dispatch'
     name: Lint and format
     runs-on: ${{ fromJSON(vars.CI_LINUX_MINI_RUNNER || '"ubuntu-latest"') }}
     steps:
@@ -40,3 +41,37 @@ jobs:
         uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
         with:
           files: .
+
+  windows-context:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+      - name: Run the two native scanner revisions
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'watcher-target'
+          foreach ($spec in @(
+            @{ label='new'; sha='f939a4ce6ddd1089ec25c49cda4dd4cdf78e0364'; expected='notify' },
+            @{ label='previous'; sha='823d61bcdb99880ce5755da8a64d695d10f3cb00'; expected='miss' }
+          )) {
+            $src = Join-Path $env:RUNNER_TEMP $spec.label
+            git worktree add -q --detach $src $spec.sha
+            if ($LASTEXITCODE) { throw 'checkout failed' }
+            $examples = Join-Path $src 'crates/rspack_watcher/examples'
+            New-Item -ItemType Directory -Path $examples -Force | Out-Null
+            Copy-Item .github/review-17035/probe.rs (Join-Path $examples 'windows_context_review.rs')
+            Push-Location $src
+            Write-Output "Revision $($spec.sha)"
+            cargo run --locked -q -p rspack_watcher --features testing --example windows_context_review -- $spec.expected
+            if ($LASTEXITCODE) { throw 'scanner comparison failed' }
+            Pop-Location
+          }
