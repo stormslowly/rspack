@@ -9,7 +9,7 @@ async function main() {
   const [engine, scenario, expected] = process.argv.slice(2);
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "template-manifest-")));
   const dir = path.join(project, "templates");
-  const listed = scenario === "nested" ? path.join(dir,"sub") : dir;
+  const listed = scenario === "direct" ? dir : scenario === "deep" ? path.join(dir, "one", "two", "three") : path.join(dir, "sub");
   const leaf = path.join(listed, "page.html");
   const keep = path.join(dir, "keep.txt");
   const output = path.join(project, "out");
@@ -68,14 +68,14 @@ async function main() {
   try {
     await started;
     await delay(120);
-    fs.writeFileSync(keep, "updated");
+    if (scenario !== "quiet" && scenario !== "delete-only") fs.writeFileSync(keep, "updated");
     await delay(300);
     allowRead();
     await read;
     await delay(120);
-    fs.unlinkSync(leaf);
+    if (scenario !== "quiet") fs.unlinkSync(leaf);
     release();
-    if (expected === "observe") {
+    if (expected === "observe" || scenario === "quiet") {
       await until(() => builds.length > 0);
       await delay(2000);
     } else {
@@ -91,7 +91,8 @@ async function main() {
     const disk = fs.readdirSync(listed).filter(s => s.endsWith(".html")).sort().join(",") || "EMPTY";
     await until(() => builds.length > beforeControl.length && builds.at(-1) === disk);
     console.log(JSON.stringify({ engine, scenario, second, beforeControl, control: builds.at(-1) }));
-    if (expected !== "observe") assert.equal(beforeControl[1], expected);
+    if (scenario === "quiet") assert.deepEqual(beforeControl, ["page.html"]);
+    else if (expected !== "observe") assert.equal(beforeControl[1], expected);
   } finally {
     allowRead(); release();
     await new Promise(resolve => watching.close(resolve));
