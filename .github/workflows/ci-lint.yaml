@@ -144,16 +144,15 @@ jobs:
           mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
           tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
           cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
-          for spec in 'base 47363901791 EMPTY' 'old 47648833124 page.html' 'head 47666231009 EMPTY' 'wired 47666281304 EMPTY'; do
-            read -r label id expected <<< "$spec"
+          for spec in 'base 47363901791' 'head 47666231009' 'wired 47666281304'; do
+            read -r label id <<< "$spec"
             echo "Revision $label"
             gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
             export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
             export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
-            node .github/review-17035/nested-snapshot.cjs native direct EMPTY
-            node .github/review-17035/nested-snapshot.cjs native nested "$expected"
+            node .github/review-17035/scan-timing.cjs native during observe
+            if [[ "$label" == wired ]]; then
+              node .github/review-17035/scan-timing.cjs native before observe
+              node .github/review-17035/scan-timing.cjs native during observe
+            fi
           done
-          node .github/review-17035/nested-snapshot.cjs native deep EMPTY
-          node .github/review-17035/nested-snapshot.cjs native delete-only EMPTY
-          node .github/review-17035/nested-snapshot.cjs native quiet page.html
-          node .github/review-17035/nested-snapshot.cjs watchpack nested observe
