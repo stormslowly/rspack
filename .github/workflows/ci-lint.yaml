@@ -126,7 +126,7 @@ jobs:
           }
           if ($failed) { throw "Unexpected comparison result" }
 
-  linux-optional-directory:
+  linux-context-mtime:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -144,14 +144,13 @@ jobs:
           mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
           tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
           cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
-          for spec in 'base 47363901791 NEW' 'head 47601106083 NEW' 'wired 47601140804 MISSING'; do
+          for spec in 'base 47363901791 NEW' 'head 47601106083 NEW' 'wired 47601140804 OLD'; do
             read -r label id expected <<< "$spec"
             echo "Revision $label"
             gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
             export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
             export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
-            node .github/review-17035/renamed-directory.cjs native fresh NEW
-            node .github/review-17035/renamed-directory.cjs native rename "$expected"
+            node .github/review-17035/context-mtime.cjs native cold NEW
+            node .github/review-17035/context-mtime.cjs native warm "$expected"
           done
-          node .github/review-17035/renamed-directory.cjs native live NEW
-          node .github/review-17035/renamed-directory.cjs watchpack rename MISSING
+          node .github/review-17035/context-mtime.cjs watchpack warm NEW
