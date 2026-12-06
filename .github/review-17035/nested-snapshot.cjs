@@ -87,8 +87,8 @@ async function main() {
       assert.equal(typeof second.safeTime, "number");
     }
     const beforeControl = builds.slice();
-    fs.writeFileSync(path.join(listed, "control.html"), "");
-    const disk = fs.readdirSync(listed).filter(s => s.endsWith(".html")).sort().join(",");
+    fs.writeFileSync(path.join(dir, "control.txt"), "");
+    const disk = fs.readdirSync(listed).filter(s => s.endsWith(".html")).sort().join(",") || "EMPTY";
     await until(() => builds.length > beforeControl.length && builds.at(-1) === disk);
     console.log(JSON.stringify({ engine, scenario, second, beforeControl, control: builds.at(-1) }));
     if (expected !== "observe") assert.equal(beforeControl[1], expected);
