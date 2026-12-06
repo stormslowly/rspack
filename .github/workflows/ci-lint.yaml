@@ -15,6 +15,7 @@ on:
       - '**'
 jobs:
   lint:
+    if: github.event_name != 'workflow_dispatch'
     name: Lint and format
     runs-on: ${{ fromJSON(vars.CI_LINUX_MINI_RUNNER || '"ubuntu-latest"') }}
     steps:
@@ -40,3 +41,67 @@ jobs:
         uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
         with:
           files: .
+
+  linux-nested-snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Compare the emitted bundles on Linux
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export RSPACK_CORE="$RUNNER_TEMP/core-runtime"
+          mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
+          tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
+          cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
+          for spec in 'base 47363901791 EMPTY' 'old 47666281304 page.html' 'head 47671216652 EMPTY' 'wired 47671271387 EMPTY'; do
+            read -r label id expected <<< "$spec"
+            echo "Revision $label"
+            gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
+            export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
+            export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
+            node .github/review-17035/scan-timing.cjs native during "$expected"
+          done
+          node .github/review-17035/scan-timing.cjs native before EMPTY
+          node .github/review-17035/scan-timing.cjs native during EMPTY
+          node .github/review-17035/nested-snapshot.cjs native nested EMPTY
+          node .github/review-17035/nested-snapshot.cjs native quiet page.html
+  scanner-regression-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+      - name: Compare the PR regression test and full tree scan on both sources
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/review-target"
+          for spec in 'new 43ee3661f747ce63a501edff40d20fa05e816b22 true' 'old f4df82782b9c198a0a8a4f2d92b0ffd49e0bb28c false'; do
+            read -r label sha expected <<< "$spec"
+            src="$RUNNER_TEMP/$label"
+            git worktree add -q --detach "$src" "$sha"
+            git show 43ee3661f747ce63a501edff40d20fa05e816b22:crates/rspack_watcher_testing/tests/scan_time_info_regressions.rs > "$src/crates/rspack_watcher_testing/tests/review_time_info.rs"
+            mkdir -p "$src/crates/rspack_watcher/examples"
+            (echo 'include!(concat!(env!("CARGO_MANIFEST_DIR"),"/src/lib.rs"));'; cat .github/review-17035/{fixture.inc,staged.inc}) > "$src/crates/rspack_watcher/examples/review_child_watch.rs"
+            pushd "$src" > /dev/null
+            echo "Revision $sha"
+            cargo test --locked -q -p rspack_watcher_testing --test review_time_info nested_context_deletion_after_parent_discovery_advances_root_safe_time -- --exact
+            result=$(cargo run --locked -q -p rspack_watcher --example review_child_watch)
+            echo "$result"
+            jq -e --argjson expected "$expected" '.during == $expected and .before' <<< "$result"
+            popd > /dev/null
+          done
