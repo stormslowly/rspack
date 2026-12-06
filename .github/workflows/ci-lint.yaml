@@ -78,6 +78,7 @@ jobs:
           }
 
   context-path-review:
+    if: false
     runs-on: windows-latest
     permissions:
       actions: read
@@ -124,3 +125,33 @@ jobs:
             }
           }
           if ($failed) { throw "Unexpected comparison result" }
+
+  linux-missing-dependency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Compare the emitted bundles on Linux
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export RSPACK_CORE="$RUNNER_TEMP/core-runtime"
+          mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
+          tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
+          cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
+          for spec in 'base 47363901791 NEW' 'head 47601106083 NEW' 'wired 47601140804 MISSING'; do
+            read -r label id expected <<< "$spec"
+            echo "Revision $label"
+            gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
+            export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
+            export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
+            node .github/review-17035/optional.cjs native plain NEW
+            node .github/review-17035/optional.cjs native dot "$expected"
+            node .github/review-17035/optional.cjs native separator "$expected"
+          done
+          node .github/review-17035/optional.cjs watchpack dot MISSING
