@@ -64,9 +64,12 @@ async function main() {
     await delay(120);
     if (scenario === "delete") fs.unlinkSync(leaf);
     else if (scenario === "add") fs.writeFileSync(path.join(dir, "new.html"), "");
-    else throw Error("unknown scenario");
+    else if (scenario === "empty") {
+      fs.mkdirSync(path.join(dir, "new.html"));
+      fs.utimesSync(dir, aged, aged);
+    } else if (scenario !== "unchanged") throw Error("unknown scenario");
     release();
-    if (expected === "observe") {
+    if (expected === "observe" || scenario === "unchanged") {
       await until(() => builds.length > 0);
       await delay(2000);
     } else {
@@ -82,7 +85,8 @@ async function main() {
     const disk = fs.readdirSync(dir).filter(s => s.endsWith(".html")).sort().join(",");
     await until(() => builds.length > beforeControl.length && builds.at(-1) === disk);
     console.log(JSON.stringify({ engine, scenario, second, beforeControl, control: builds.at(-1) }));
-    if (expected !== "observe") assert.equal(beforeControl[1], expected);
+    if (scenario === "unchanged") assert.deepEqual(beforeControl, ["page.html"]);
+    else if (expected !== "observe") assert.equal(beforeControl[1], expected);
   } finally {
     release();
     await new Promise(resolve => watching.close(resolve));

@@ -144,7 +144,7 @@ jobs:
           mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
           tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
           cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
-          for spec in 'base 47363901791 EMPTY' 'head 47612417144 EMPTY' 'previous 47601140804 EMPTY' 'wired 47612443315 page.html'; do
+          for spec in 'base 47363901791 EMPTY' 'head 47648787856 EMPTY' 'previous 47612443315 page.html' 'wired 47648833124 EMPTY'; do
             read -r label id expected <<< "$spec"
             echo "Revision $label"
             gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
@@ -153,4 +153,6 @@ jobs:
             node .github/review-17035/manifest-snapshot.cjs native delete "$expected"
             node .github/review-17035/manifest-snapshot.cjs native add new.html,page.html
           done
+          node .github/review-17035/manifest-snapshot.cjs native empty new.html,page.html
+          node .github/review-17035/manifest-snapshot.cjs native unchanged page.html
           node .github/review-17035/manifest-snapshot.cjs watchpack delete observe
