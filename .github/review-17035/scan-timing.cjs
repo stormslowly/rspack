@@ -78,9 +78,12 @@ async function main() {
   function ignored(name) {
     if (name === listed && !deletionPlanned) {
       deletionPlanned = true;
-      if (scenario === "during") setTimeout(remove, 40);
+      if (scenario === "during" || scenario === "delete-only") setTimeout(remove, 40);
     }
-    if (path.dirname(name) === listed) childScanStarted = true;
+    if (path.dirname(name) === listed) {
+      childScanStarted = true;
+      if (scenario === "armed" && name === leaf && !deleted) remove();
+    }
     if (path.dirname(name) === slow) Atomics.wait(sleep, 0, 0, 1);
     return false;
   }
@@ -99,7 +102,7 @@ async function main() {
   try {
     await started;
     await delay(120);
-    fs.writeFileSync(keep, "updated");
+    if (scenario !== "delete-only" && scenario !== "armed") fs.writeFileSync(keep, "updated");
     await delay(300);
     allowRead();
     await read;
@@ -123,6 +126,8 @@ async function main() {
     await until(() => builds.length > beforeControl.length && builds.at(-1) === disk);
     console.log(JSON.stringify({ engine, scenario, deleted, childArmed, childScanStarted, second, beforeControl, control: builds.at(-1) }));
     assert.ok(deleted);
+    if (scenario === "armed") assert.equal(childArmed, true);
+    if (scenario === "delete-only") assert.equal(childArmed, false);
     if (expected !== "observe") assert.equal(beforeControl[1], expected);
   } finally {
     allowRead(); release();

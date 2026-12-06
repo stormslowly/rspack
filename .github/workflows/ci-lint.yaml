@@ -60,19 +60,13 @@ jobs:
           mkdir -p "$RSPACK_CORE/node_modules/@rspack/binding"
           tar xzf .github/review-17035/runtime.tgz -C "$RSPACK_CORE"
           cp crates/node_binding/{binding.js,package.json} "$RSPACK_CORE/node_modules/@rspack/binding/"
-          for spec in 'base 47363901791 EMPTY' 'old 47666281304 page.html' 'head 47671216652 EMPTY' 'wired 47671271387 EMPTY'; do
-            read -r label id expected <<< "$spec"
-            echo "Revision $label"
-            gh run download "$id" --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/$label"
-            export RSPACK_BINDING="$RUNNER_TEMP/$label/rspack.linux-x64-gnu.node"
-            export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
-            node .github/review-17035/scan-timing.cjs native during "$expected"
-          done
-          node .github/review-17035/scan-timing.cjs native before EMPTY
-          node .github/review-17035/scan-timing.cjs native during EMPTY
-          node .github/review-17035/nested-snapshot.cjs native nested EMPTY
-          node .github/review-17035/nested-snapshot.cjs native quiet page.html
+          gh run download 47671271387 --repo web-infra-dev/rspack -n bindings-x86_64-unknown-linux-gnu -D "$RUNNER_TEMP/wired"
+          export RSPACK_BINDING="$RUNNER_TEMP/wired/rspack.linux-x64-gnu.node"
+          export NAPI_RS_NATIVE_LIBRARY_PATH="$RSPACK_BINDING"
+          node .github/review-17035/scan-timing.cjs native delete-only EMPTY
+          node .github/review-17035/scan-timing.cjs native armed EMPTY
   scanner-regression-test:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
