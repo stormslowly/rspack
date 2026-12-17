@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: ['18e4cc40a2ee6b3ff0dfdb04cbf184cca278e63d', '26d2234a5ea6d44070641ca69465277c5bd47c72']
+        revision: ['26d2234a5ea6d44070641ca69465277c5bd47c72']
     env:
       CARGO_PROFILE_TEST_DEBUG: 'false'
     steps:
@@ -54,15 +54,6 @@ jobs:
               txt = path.read_text()
               assert txt.count(before) == 1, before
               path.write_text(txt.replace(before,after))
-          add('events/mod.rs', '#[derive(Clone, Copy)]\npub(crate) enum EventOrigin', '#[derive(Debug, Clone, Copy)]\npub(crate) enum EventOrigin')
-          add('events/mod.rs', 'let now = current_time();', '''let now = current_time();
-            eprintln!("{} CLASS {:?} {:?} {} norm={} present={}",now,origin,kind,target.path,target.norm,matches!(classified, ClassifiedEvent::Present{..}));''')
-          add('trigger.rs', 'let _ = tx.send(resolved);', '''eprintln!("{} OUT {} {:?} ctx={:?}",rspack_util::time::current_time(),path,resolved.dependencies,resolved.context_removal);
-                          let _ = tx.send(resolved);''')
-          add('trigger.rs', 'processor_analyzer.invalidate_path(&dep);','''eprintln!("{} ATTACH {} {:?}",rspack_util::time::current_time(),dep,kind);
-                        processor_analyzer.invalidate_path(&dep);''')
-          add('executor.rs','event_aggregate_handler.on_event_handle(files.changed, files.deleted);','''eprintln!("{} AGG {:?}",rspack_util::time::current_time(),files);
-                      event_aggregate_handler.on_event_handle(files.changed, files.deleted);''')
           args = ['cargo','test','--locked','-p','rspack_watcher_testing','--test','directory_watcher_routing','--no-run','--message-format=json']
           def build():
               lines = subprocess.check_output(args,text=True).splitlines()
@@ -80,7 +71,41 @@ jobs:
                           print(i,status,out,flush=True)
                       if (i+1)%40 == 0: print(i+1,counts,flush=True)
               print('RESULT',n,workers,counts,flush=True)
-          repeat(160,4)
+          print('Original test without instrumentation',flush=True)
+          repeat(100,4)
+          add('events/mod.rs', '#[derive(Clone, Copy)]\npub(crate) enum EventOrigin', '#[derive(Debug, Clone, Copy)]\npub(crate) enum EventOrigin')
+          add('events/mod.rs', 'let now = current_time();', '''let now = current_time();
+            eprintln!("{} CLASS {:?} {:?} {} norm={} present={}",now,origin,kind,target.path,target.norm,matches!(classified, ClassifiedEvent::Present{..}));''')
+          add('trigger.rs', 'let _ = tx.send(resolved);', '''eprintln!("{} OUT {} {:?} ctx={:?}",rspack_util::time::current_time(),path,resolved.dependencies,resolved.context_removal);
+                          let _ = tx.send(resolved);''')
+          add('trigger.rs', 'processor_analyzer.invalidate_path(&dep);','''eprintln!("{} ATTACH {} {:?}",rspack_util::time::current_time(),dep,kind);
+                        processor_analyzer.invalidate_path(&dep);''')
+          add('executor.rs','event_aggregate_handler.on_event_handle(files.changed, files.deleted);','''eprintln!("{} AGG {:?}",rspack_util::time::current_time(),files);
+                      event_aggregate_handler.on_event_handle(files.changed, files.deleted);''')
+          add('disk_watcher.rs','trigger.on_disk_event(&path, kind, appeared);','''trigger.on_disk_event(&path, kind, appeared);
+              if kind == FsEventKind::Remove && path.file_name() == Some("c") && std::env::var_os("HOLD_NOTIFY").is_some() {
+                eprintln!("{} HOLD callback {}",rspack_util::time::current_time(),path);
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                eprintln!("{} RETURN callback {}",rspack_util::time::current_time(),path);
+              }''')
+          add('events/mod.rs','let classified = classify_event(manager, &target, kind, origin, initial_missing);','''let probe = kind == FsEventKind::Remove && target.path.file_name() == Some("c");
+            if probe && std::env::var_os("DEFER_CLASSIFY").is_some() {
+              tokio::time::sleep(std::time::Duration::from_millis(45)).await;
+            }
+            let classified = classify_event(manager, &target, kind, origin, initial_missing);
+            if probe {
+              use std::os::windows::fs::OpenOptionsExt;
+              let name = os_dir_path(target.path);
+              let open = std::fs::OpenOptions::new().access_mode(0).custom_flags(0x02200000).open(name.as_std_path());
+              eprintln!("{} OPEN {:?} {:?} metadata={:?}",rspack_util::time::current_time(),origin,open.err().map(|e| e.raw_os_error()),std::fs::symlink_metadata(name.as_std_path()).map(|m| m.is_dir()));
+            }''')
+          import os
+          print('Callback held until after the event reaches the filter',flush=True)
+          os.environ['HOLD_NOTIFY']='1'
+          repeat(24,2)
+          print('Same callback hold, classify after callback returns',flush=True)
+          os.environ['DEFER_CLASSIFY']='1'
+          repeat(24,2)
 
   rust_tests:
     if: false
