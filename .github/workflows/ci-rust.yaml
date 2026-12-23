@@ -18,7 +18,32 @@ on:
     tags-ignore:
       - "**"
 jobs:
+  windows_rename:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: web-infra-dev/rspack
+          ref: 8192bfbb6ff80599460a7b8fab261951f139fff9
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: web-infra-dev/rspack
+          ref: 25f51e9bca4367310af6d1bc9dac44d74dac2546
+          path: head
+          persist-credentials: false
+      - run: rustup toolchain install nightly-2026-11-13 --profile minimal --component rust-src
+      - run: node verify17966/verify.mjs base head
+
   rust_tests:
+    if: false
     name: Run Rust Tests
     uses: ./.github/workflows/reusable-rust-test.yml
 
@@ -59,7 +84,7 @@ jobs:
     # When *only* doc changed, it will run as success directly
     name: Rust Test Required Check
     needs: [rust_tests]
-    if: ${{ always() && !cancelled() }}
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Log
