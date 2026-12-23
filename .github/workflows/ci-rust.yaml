@@ -18,7 +18,7 @@ on:
     tags-ignore:
       - "**"
 jobs:
-  windows_rename:
+  windows_rename_b57:
     runs-on: windows-latest
     timeout-minutes: 25
     permissions:
@@ -30,17 +30,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: web-infra-dev/rspack
-          ref: 8192bfbb6ff80599460a7b8fab261951f139fff9
+          ref: d0b19fc840d5075e1ed640bf10b208eea8569a7d
           path: base
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: web-infra-dev/rspack
-          ref: 25f51e9bca4367310af6d1bc9dac44d74dac2546
+          ref: b57e5b72f9eb051a3e25b34be960be2f3936f4b1
           path: head
           persist-credentials: false
       - run: rustup toolchain install nightly-2026-11-13 --profile minimal --component rust-src
-      - run: node verify17966/verify.mjs base head
+      - run: node check17966/verify.mjs base head
 
   rust_tests:
     if: false
